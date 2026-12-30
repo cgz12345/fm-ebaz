@@ -4,6 +4,7 @@ module tb_fm_frequency_word;
     reg resetn = 0;
     reg sample_valid = 0;
     reg signed [23:0] mpx = 0;
+    reg [35:0] base_num = 36'd19461570572;
     wire [31:0] fw;
     integer errors = 0;
     integer i;
@@ -12,7 +13,7 @@ module tb_fm_frequency_word;
 
     fm_frequency_word dut (
         .clk(clk), .resetn(resetn), .sample_valid(sample_valid),
-        .mpx(mpx), .frequency_word(fw)
+        .mpx(mpx), .base_num(base_num), .frequency_word(fw)
     );
 
     always #5 clk = ~clk;
@@ -27,6 +28,7 @@ module tb_fm_frequency_word;
             errors = errors + 1;
         end
         for (i = 0; i < 2000; i = i + 1) begin
+            if (i == 1000) base_num = 36'd22481469440; // ~100.5 MHz runtime tune
             // sweep extremes and pseudo-random values
             if (i == 0) mpx = -24'sd8388608;
             else if (i == 1) mpx = 24'sd8388607;
@@ -39,7 +41,7 @@ module tb_fm_frequency_word;
             sample_valid = 0;
             // 36 more clocks then sample next cycle (50-clock cadence)
             repeat (37) @(negedge clk);
-            n = 64'sd19461570572 + 64'sd2 * mpx;
+            n = $signed({28'd0, base_num}) + 64'sd2 * mpx;
             exp = n / 64'sd25;
             if (fw !== exp) begin
                 $display("FAIL mpx=%0d got=%0d want=%0d", mpx, fw, exp);

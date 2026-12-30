@@ -1,7 +1,13 @@
 `timescale 1ns / 1ps
-// 32-bit NCO tuning word for 87.000 MHz +/- 75 kHz deviation:
-//   frequency_word = floor(2^32 * (87e6 + 75e3*mpx/2^23) / 480e6)
-//                  = floor((19461570572 + 2*mpx) / 25)
+// 32-bit NCO tuning word for 87.000 MHz +/- 75 kHz deviation (default base):
+//   frequency_word = floor(2^32 * (f_c + 75e3*mpx/2^23) / 480e6)
+//                  = floor((BASE_NUM + 2*mpx) / 25)
+// with BASE_NUM = 25 * 2^32 * f_c / 480e6  (87 MHz -> 19461570572).
+//
+// BASE_NUM is runtime programmable (base_num, written by PS over AXI-Lite and
+// handshaked into the 60 MHz domain by fm_tune_cdc); the default after reset is
+// the upstream 87.000 MHz constant.
+//
 // Upstream evaluates the /25 as a single-cycle combinational divider, which
 // fails timing at 60 MHz on the -1 part.  Here the exact same division is
 // done serially (36 restoring steps, one per clock).  mpx_valid is only
@@ -11,13 +17,13 @@ module fm_frequency_word (
     input  wire               resetn,
     input  wire               sample_valid,
     input  wire signed [23:0] mpx,
+    input  wire        [35:0] base_num,
     output reg         [31:0] frequency_word
 );
     localparam [31:0] RESET_WORD = 32'd778462822;
-    localparam [35:0] BASE_NUM   = 36'd19461570572;
 
     wire [35:0] mpx_ext   = {{12{mpx[23]}}, mpx};
-    wire [35:0] numerator = BASE_NUM + {mpx_ext[34:0], 1'b0};
+    wire [35:0] numerator = base_num + {mpx_ext[34:0], 1'b0};
 
     reg        busy;
     reg [ 5:0] count;

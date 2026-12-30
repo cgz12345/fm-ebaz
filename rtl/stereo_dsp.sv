@@ -7,6 +7,7 @@ module stereo_dsp #(
     input  wire signed [23:0] left,
     input  wire signed [23:0] right,
     input  wire               sample_valid,
+    input  wire        [35:0] base_num,
     output wire        [31:0] frequency_word,
     output reg                dsp_error,
     output reg signed  [23:0] mpx_sample,
@@ -84,6 +85,7 @@ module stereo_dsp #(
         .resetn        (resetn),
         .mpx           (mpx_sample),
         .sample_valid  (mpx_valid),
+        .base_num      (base_num),
         .frequency_word(frequency_word)
     );
     always @(posedge clk) begin

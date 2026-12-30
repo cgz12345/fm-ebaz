@@ -144,6 +144,8 @@ module fm_ebaz_top (
     wire        mute;
     wire        playing, underrun_sticky, clip_sticky, dsp_error,
                 format_error_sticky, tx_locked;
+    wire [35:0] tune_data_src, base_num_60;
+    wire        tune_req_toggle;
 
     fm_ps_feed feed (
         .clk                (clk_100),
@@ -178,11 +180,26 @@ module fm_ebaz_top (
         .tx_locked          (tx_locked),
         .pll_locked         (locked),
         .audio_mute         (mute),
+        .tune_data          (tune_data_src),
+        .tune_req_toggle    (tune_req_toggle),
         .m_axis_tdata       (axis_tdata),
         .m_axis_tkeep       (axis_tkeep),
         .m_axis_tlast       (axis_tlast),
         .m_axis_tvalid      (axis_tvalid),
         .m_axis_tready      (axis_tready)
+    );
+
+    // ------------------------------------------------------------------
+    // Runtime carrier tuning word: PS (100 MHz) -> TX (60 MHz) handshake CDC
+    // ------------------------------------------------------------------
+    fm_tune_cdc tune_cdc (
+        .clk_src    (clk_100),
+        .rst_src_n  (FCLK_RESET0_N),
+        .data_src   (tune_data_src),
+        .req_toggle (tune_req_toggle),
+        .clk_dst    (clk_60),
+        .rst_dst_n  (FCLK_RESET0_N),
+        .data_dst   (base_num_60)
     );
 
     // ------------------------------------------------------------------
@@ -196,6 +213,7 @@ module fm_ebaz_top (
         .clk_locked          (locked),
         .tx_enable           (1'b1),
         .audio_mute          (mute),
+        .base_num            (base_num_60),
         .s_axis_audio_tdata  (axis_tdata),
         .s_axis_audio_tkeep  (axis_tkeep),
         .s_axis_audio_tlast  (axis_tlast),

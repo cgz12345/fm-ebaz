@@ -15,6 +15,10 @@
 //   0x08 CTRL   (RW)  [0] mute [1] src_ps (1=PS stream, 0=built-in tone)
 //                     [2] W1P: clear FIFO
 //   0x0C ID     (RO)  reads 0x00000001
+//   0x10 TUNE_LO (RW) BASE_NUM[31:0]
+//   0x14 TUNE_HI (RW) [3:0] BASE_NUM[35:32]; writing this register commits the
+//                     new frequency: BASE_NUM = 25 * 2^32 * f_c(Hz) / 480e6
+//                     (keep writes to 0x14 at least ~1 us apart)
 module fm_ps_feed (
     input  wire        clk,
     input  wire        resetn,
@@ -51,6 +55,8 @@ module fm_ps_feed (
     input  wire        pll_locked,
 
     output wire        audio_mute,
+    output wire [35:0] tune_data,
+    output wire        tune_req_toggle,
 
     output wire [31:0] m_axis_tdata,
     output wire [ 3:0] m_axis_tkeep,
@@ -97,6 +103,13 @@ module fm_ps_feed (
     reg [10:0] fifo_count;
     reg        ctrl_mute, ctrl_src_ps;
     reg        clear_pulse;
+    // Runtime carrier tuning: BASE_NUM = 25 * 2^32 * f_c / 480e6 (default 87.0 MHz)
+    reg [31:0] tune_lo;
+    reg [ 3:0] tune_hi;
+    reg [35:0] tune_data_q;
+    reg        tune_req;
+    assign tune_data       = tune_data_q;
+    assign tune_req_toggle = tune_req;
 
     wire push = wr_fire && (wr_idx == 6'h00) && (fifo_count < 11'd1024);
     wire pop  = ctrl_src_ps && (fifo_count != 11'd0) && m_axis_tready && !srst;
@@ -220,6 +233,10 @@ module fm_ps_feed (
             ctrl_mute    <= 1'b0;
             ctrl_src_ps  <= 1'b0;
             clear_pulse  <= 1'b0;
+            tune_lo      <= 32'd2281701388;  // 19461570572 & 0xFFFFFFFF
+            tune_hi      <= 4'd4;            // 19461570572 >> 32
+            tune_data_q  <= 36'd19461570572;
+            tune_req     <= 1'b0;
         end else begin
             clear_pulse <= 1'b0;
             if (s_axi_awready && s_axi_awvalid) begin
@@ -241,6 +258,12 @@ module fm_ps_feed (
                         ctrl_mute   <= w_data_q[0];
                         ctrl_src_ps <= w_data_q[1];
                         if (w_data_q[2]) clear_pulse <= 1'b1;
+                    end
+                    6'h04: tune_lo <= w_data_q;          // 0x10 TUNE_LO
+                    6'h05: begin                         // 0x14 TUNE_HI: commit
+                        tune_hi     <= w_data_q[3:0];
+                        tune_data_q <= {w_data_q[3:0], tune_lo};
+                        tune_req    <= ~tune_req;
                     end
                     default: ;
                 endcase
@@ -270,6 +293,8 @@ module fm_ps_feed (
                     };
                     6'h02: s_axi_rdata <= {30'd0, ctrl_src_ps, ctrl_mute};
                     6'h03: s_axi_rdata <= 32'd1;
+                    6'h04: s_axi_rdata <= tune_lo;
+                    6'h05: s_axi_rdata <= {28'd0, tune_hi};
                     default: s_axi_rdata <= 32'd0;
                 endcase
             end
