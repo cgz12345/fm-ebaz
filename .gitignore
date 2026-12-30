@@ -1,0 +1,9 @@
+build_*/
+*.jou
+*.log
+*.str
+.Xil/
+__pycache__/
+*.pyc
+.*.swp
+~*
